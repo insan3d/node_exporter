@@ -1,0 +1,6 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/ansible/ansible-lint/main/src/ansiblelint/schemas/tasks.json
+---
+- name: Apply node_exporter role
+  hosts: all
+  roles:
+    - role: insan3d.node_exporter

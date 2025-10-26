@@ -1,0 +1,10 @@
+{{ ansible_managed | default('This file is managed by Ansible') | comment }}
+
+[Unit]
+Description=Node Exporter
+
+[Socket]
+ListenStream={{ node_exporter_listen }}
+
+[Install]
+WantedBy=sockets.target

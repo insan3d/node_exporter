@@ -1,0 +1,11 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/ansible/ansible-lint/main/src/ansiblelint/schemas/tasks.json
+---
+- name: Restart service
+  ansible.builtin.systemd_service:
+    name: node_exporter.service
+    enabled: true
+    state: restarted
+
+- name: Reload SystemD configuration
+  ansible.builtin.systemd_service:
+    daemon_reload: true

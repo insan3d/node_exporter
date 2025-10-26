@@ -1,0 +1,133 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/ansible/ansible-lint/main/src/ansiblelint/schemas/tasks.json
+---
+- name: Check latest version
+  when: node_exporter_version == "latest"
+
+  delegate_to: localhost
+  run_once: true
+
+  block:
+    - name: Fetch latest version
+      register: github_latest_version
+      until: github_latest_version.status == 200
+      retries: 5
+
+      ansible.builtin.uri:
+        url: https://api.github.com/repos/prometheus/node_exporter/releases/latest
+        body_format: json
+
+    - name: Save latest version
+      ansible.builtin.set_fact:
+        node_exporter_desired_version: "{{ github_latest_version.json.tag_name | regex_replace('^v?([0-9\\.]+)$', '\\1') }}"
+
+- name: Save desired version
+  when: node_exporter_version != "latest"
+  ansible.builtin.set_fact:
+    node_exporter_desired_version: "{{ node_exporter_version }}"
+
+- name: Check current version
+  changed_when: false
+  failed_when: false
+  register: node_exporter_check_version
+
+  ansible.builtin.command:
+    cmd: node_exporter --version
+
+- name: Test desired version against target
+  when: >
+    node_exporter_check_version is not defined
+    or node_exporter_desired_version not in node_exporter_check_version.stdout_lines | first | default('')
+
+  delegate_to: localhost
+  run_once: true
+
+  ansible.builtin.set_fact:
+    node_exporter_install_required: true
+    node_exporter_archive_name: node_exporter-{{ node_exporter_desired_version }}.{{ node_exporter_os }}-{{ node_exporter_arch }}.tar.gz
+
+- name: Cache archive on controller node
+  when: node_exporter_install_required is defined
+  block:
+    - name: Get release checksums
+      delegate_to: localhost
+
+      register: github_release_sums
+      until: github_release_sums.status == 200
+      retries: 5
+
+      ansible.builtin.uri:
+        url: https://github.com/prometheus/node_exporter/releases/download/v{{ node_exporter_desired_version }}/sha256sums.txt
+        return_content: true
+
+    - name: Save archive checksum
+      ansible.builtin.set_fact:
+        node_exporter_archive_sum: "sha256:{{ github_release_sums.content | split('\n') | select('search', '[0-9a-f]{64}\\s{2}node_exporter-[0-9.]+\\.' + node_exporter_os + '-' + node_exporter_arch + '\\.tar\\.gz') | first | split | first }}" # noqa: yaml[line-length]
+
+    - name: Cache archive on controller node
+      delegate_to: localhost
+
+      ansible.builtin.get_url:
+        url: https://github.com/prometheus/node_exporter/releases/download/v{{ node_exporter_desired_version }}/{{ node_exporter_archive_name }}
+        dest: "{{ role_path }}/files/{{ node_exporter_archive_name }}"
+        checksum: "{{ node_exporter_archive_sum }}"
+        mode: "0644"
+
+    - name: Install node_exporter
+      notify:
+        - Restart service
+
+      ansible.builtin.unarchive:
+        src: "{{ role_path }}/files/{{ node_exporter_archive_name }}"
+        dest: "{{ node_exporter_install_path }}"
+        extra_opts:
+          - "node_exporter-{{ node_exporter_desired_version }}.{{ node_exporter_os }}-{{ node_exporter_arch }}/node_exporter"
+          - "--strip-components=1"
+
+- name: Configure node_exporter
+  block:
+    - name: Ensure group exists
+      when: node_exporter_group_manage
+      ansible.builtin.group:
+        name: "{{ node_exporter_group }}"
+        system: true
+
+    - name: Ensure user exists
+      when: node_exporter_user_manage
+      ansible.builtin.user:
+        name: "{{ node_exporter_user }}"
+        group: "{{ node_exporter_group }}"
+        shell: /sbin/nologin
+        system: true
+        comment: "node_exporter user"
+
+    - name: Ensure textfile collector directory exists
+      ansible.builtin.file:
+        path: "{{ node_exporter_textfile_dir }}"
+        state: directory
+        owner: "{{ node_exporter_user }}"
+        group: "{{ node_exporter_group }}"
+        mode: "0775"
+
+    - name: Ensure socket unit exists
+      notify:
+        - Reload SystemD configuration
+        - Restart service
+
+      ansible.builtin.template:
+        src: node_exporter.socket.j2
+        dest: /etc/systemd/system/node_exporter.socket
+        mode: "0644"
+        owner: "root"
+        group: "root"
+
+    - name: Ensure service unit exists
+      notify:
+        - Reload SystemD configuration
+        - Restart service
+
+      ansible.builtin.template:
+        src: node_exporter.service.j2
+        dest: /etc/systemd/system/node_exporter.service
+        mode: "0644"
+        owner: "root"
+        group: "root"

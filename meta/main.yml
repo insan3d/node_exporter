@@ -1,0 +1,17 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/ansible/ansible-lint/main/src/ansiblelint/schemas/meta.json
+---
+dependencies: []
+
+galaxy_info:
+  namespace: insan3d
+  role_name: node_exporter
+  author: Alexander Pozlevich
+  license: MIT
+
+  min_ansible_version: "2.14"
+  platforms: [{name: GenericLinux}]
+
+  description: >-
+    Setups node_exporter with SystemD. Supposed to work with any Linux flavour
+    (not UNIX and BSDs) but only for x86, amd64 and arm64 architectures for
+    simplicity sake. May be extended later.

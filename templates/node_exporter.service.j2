@@ -1,0 +1,27 @@
+{{ ansible_managed | default('This file is managed by Ansible') | comment }}
+
+[Unit]
+Description=Node Exporter
+Requires=node_exporter.socket
+
+[Service]
+User={{ node_exporter_user }}
+Group={{ node_exporter_group }}
+
+CapabilityBoundingSet=
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ProtectHostname=true
+ProtectKernelLogs=true
+ProtectKernelModules=true
+ProtectKernelTunables=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallArchitectures=native
+MemoryDenyWriteExecute=true
+
+ExecStart=/usr/local/bin/node_exporter --web.systemd-socket --collector.textfile.directory {{ node_exporter_textfile_dir }} {{ node_exporter_additional_opts | join(' ') }}
+
+[Install]
+WantedBy=multi-user.target

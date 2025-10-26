@@ -1,0 +1,49 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/ansible/ansible-lint/main/src/ansiblelint/schemas/tasks.json
+---
+- name: Ensure units are stopped
+  failed_when: false
+
+  ansible.builtin.systemd_service:
+    name: node_exporter.{{ item }}
+    state: stopped
+    enabled: false
+
+  with_items:
+    - service
+    - socket
+
+- name: Ensure unit files are absent
+  notify: Reload SystemD configuration
+
+  ansible.builtin.file:
+    path: /etc/systemd/system/node_exporter.{{ item }}
+    state: absent
+
+  with_items:
+    - service
+    - socket
+
+- name: Ensure binary file is absent
+  ansible.builtin.file:
+    path: "{{ node_exporter_install_path }}/node_exporter"
+    state: absent
+
+- name: Ensure textfile collector directory is absent
+  ansible.builtin.file:
+    path: "{{ node_exporter_textfile_dir }}"
+    state: absent
+
+- name: Ensure user is absent
+  when: node_exporter_user_manage
+
+  ansible.builtin.user:
+    name: "{{ node_exporter_user }}"
+    state: absent
+
+- name: Ensure group is absent if not primary
+  failed_when: false
+  when: node_exporter_group_manage
+
+  ansible.builtin.group:
+    name: "{{ node_exporter_group }}"
+    state: absent
