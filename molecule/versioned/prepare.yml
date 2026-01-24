@@ -1,0 +1,13 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/ansible/ansible-lint/main/src/ansiblelint/schemas/tasks.json
+---
+- name: Prepare container
+  hosts: all
+  gather_facts: false
+  become: false
+
+  tasks:
+    - name: Ensure Python and tools exist
+      changed_when: false
+      ansible.builtin.raw: |
+        apt-get update
+        apt-get install -y python3-minimal curl tar

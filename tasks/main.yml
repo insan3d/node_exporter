@@ -1,10 +1,13 @@
 # yaml-language-server: $schema=https://raw.githubusercontent.com/ansible/ansible-lint/main/src/ansiblelint/schemas/tasks.json
 ---
 - name: Check latest version
-  when: node_exporter_version == "latest"
-
   delegate_to: localhost
   run_once: true
+  when: >-
+    'latest' in (ansible_play_hosts_all
+      | map('extract', hostvars, 'node_exporter_version')
+      | map('default', 'latest')
+      | list)
 
   block:
     - name: Fetch latest version
@@ -17,71 +20,99 @@
         body_format: json
 
     - name: Save latest version
+      delegate_facts: true
       ansible.builtin.set_fact:
-        node_exporter_desired_version: "{{ github_latest_version.json.tag_name | regex_replace('^v?([0-9\\.]+)$', '\\1') }}"
+        node_exporter_latest_version: "{{ github_latest_version.json.tag_name | regex_replace('^v?([0-9\\.]+)$', '\\1') }}"
 
 - name: Save desired version
-  when: node_exporter_version != "latest"
   ansible.builtin.set_fact:
-    node_exporter_desired_version: "{{ node_exporter_version }}"
+    node_exporter_desired_version: >-
+      {{ (node_exporter_version == 'latest')
+         | ternary(hostvars['localhost'].node_exporter_latest_version | default(node_exporter_version),
+                   node_exporter_version) }}
+
+- name: Validate architecture
+  ansible.builtin.assert:
+    that:
+      - node_exporter_arch != "unsupported"
+    fail_msg: >-
+      Unsupported architecture {{ ansible_facts['architecture'] }}.
+      Supported: i386, i686, x86_64, arm64, aarch64.
+
+- name: Save resolved platform values
+  ansible.builtin.set_fact:
+    node_exporter_resolved_os: "{{ node_exporter_os }}"
+    node_exporter_resolved_arch: "{{ node_exporter_arch }}"
 
 - name: Check current version
   changed_when: false
   failed_when: false
-  register: node_exporter_check_version
+  register: _node_exporter_check_version
 
   ansible.builtin.command:
     cmd: node_exporter --version
 
 - name: Test desired version against target
   when: >
-    node_exporter_check_version is not defined
-    or node_exporter_desired_version not in node_exporter_check_version.stdout_lines | first | default('')
-
-  delegate_to: localhost
-  run_once: true
+    _node_exporter_check_version is not defined
+    or node_exporter_desired_version not in _node_exporter_check_version.stdout_lines | first | default('')
 
   ansible.builtin.set_fact:
     node_exporter_install_required: true
     node_exporter_archive_name: node_exporter-{{ node_exporter_desired_version }}.{{ node_exporter_os }}-{{ node_exporter_arch }}.tar.gz
 
-- name: Cache archive on controller node
-  when: node_exporter_install_required is defined
-  block:
-    - name: Get release checksums
-      delegate_to: localhost
+- name: Build controller cache list
+  delegate_to: localhost
+  run_once: true
+  ansible.builtin.set_fact:
+    node_exporter_artifact_keys: >-
+      {% set keys = [] -%}
+      {% for h in ansible_play_hosts_all -%}
+      {% set hv = hostvars[h] -%}
+      {% if hv.node_exporter_install_required is defined -%}
+      {% set _ = keys.append(hv.node_exporter_desired_version ~ '|' ~ (hv.node_exporter_resolved_os | default('linux')) ~ '|' ~ hv.node_exporter_resolved_arch) -%}
+      {% endif -%}
+      {% endfor -%}
+      {{ keys | unique }}
 
-      register: github_release_sums
-      until: github_release_sums.status == 200
-      retries: 5
+- name: Ensure cache directory exists on controller
+  delegate_to: localhost
+  run_once: true
+  when: node_exporter_artifact_keys | length > 0
+  check_mode: false
+  ansible.builtin.file:
+    path: "{{ node_exporter_cache_dir }}"
+    state: directory
+    mode: "0755"
 
-      ansible.builtin.uri:
-        url: https://github.com/prometheus/node_exporter/releases/download/v{{ node_exporter_desired_version }}/sha256sums.txt
-        return_content: true
+- name: Cache archives on controller node
+  run_once: true
+  when: node_exporter_artifact_keys | length > 0
+  loop: "{{ node_exporter_artifact_keys }}"
+  loop_control:
+    label: "{{ item }}"
 
-    - name: Save archive checksum
-      ansible.builtin.set_fact:
-        node_exporter_archive_sum: "sha256:{{ github_release_sums.content | split('\n') | select('search', '[0-9a-f]{64}\\s{2}node_exporter-[0-9.]+\\.' + node_exporter_os + '-' + node_exporter_arch + '\\.tar\\.gz') | first | split | first }}" # noqa: yaml[line-length]
+  vars:
+    _parts: "{{ item.split('|') }}"
+    _version: "{{ _parts[0] }}"
+    _os: "{{ _parts[1] }}"
+    _arch: "{{ _parts[2] }}"
+    _archive_name: "node_exporter-{{ _version }}.{{ _os }}-{{ _arch }}.tar.gz"
 
-    - name: Cache archive on controller node
-      delegate_to: localhost
+  ansible.builtin.include_tasks:
+    file: cache_archive.yml
 
-      ansible.builtin.get_url:
-        url: https://github.com/prometheus/node_exporter/releases/download/v{{ node_exporter_desired_version }}/{{ node_exporter_archive_name }}
-        dest: "{{ role_path }}/files/{{ node_exporter_archive_name }}"
-        checksum: "{{ node_exporter_archive_sum }}"
-        mode: "0644"
-
-    - name: Install node_exporter
-      notify:
-        - Restart service
-
-      ansible.builtin.unarchive:
-        src: "{{ role_path }}/files/{{ node_exporter_archive_name }}"
-        dest: "{{ node_exporter_install_path }}"
-        extra_opts:
-          - "node_exporter-{{ node_exporter_desired_version }}.{{ node_exporter_os }}-{{ node_exporter_arch }}/node_exporter"
-          - "--strip-components=1"
+- name: Install node_exporter
+  when:
+    - node_exporter_install_required is defined
+    - not ansible_check_mode
+  notify: Restart systemd service unit
+  ansible.builtin.unarchive:
+    src: "{{ node_exporter_cache_dir }}/{{ node_exporter_archive_name }}"
+    dest: "{{ node_exporter_install_path }}"
+    extra_opts:
+      - "--strip-components=1"
+      - "node_exporter-{{ node_exporter_desired_version }}.{{ node_exporter_os }}-{{ node_exporter_arch }}/node_exporter"
 
 - name: Configure node_exporter
   block:
@@ -109,10 +140,7 @@
         mode: "0775"
 
     - name: Ensure socket unit exists
-      notify:
-        - Reload SystemD configuration
-        - Restart service
-
+      notify: Restart systemd socket unit
       ansible.builtin.template:
         src: node_exporter.socket.j2
         dest: /etc/systemd/system/node_exporter.socket
@@ -121,13 +149,21 @@
         group: "root"
 
     - name: Ensure service unit exists
-      notify:
-        - Reload SystemD configuration
-        - Restart service
-
+      notify: Restart systemd service unit
       ansible.builtin.template:
         src: node_exporter.service.j2
         dest: /etc/systemd/system/node_exporter.service
         mode: "0644"
         owner: "root"
         group: "root"
+
+    - name: Ensure units enabled and started
+      loop:
+        - node_exporter.socket
+        - node_exporter.service
+
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        enabled: true
+        state: started
+        daemon_reload: true

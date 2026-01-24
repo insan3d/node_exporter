@@ -3,4 +3,4 @@
 - name: Apply node_exporter role
   hosts: all
   roles:
-    - role: insan3d.node_exporter
+    - role: node_exporter

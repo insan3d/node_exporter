@@ -2,78 +2,107 @@
 ---
 argument_specs:
   main:
-    short_description: Setups node_exporter with SystemD
+    short_description: Setups node_exporter
     author:
-      - Alexander Pozlevich <a.pozlevich@big3.ru>
+      - Alexander Pozlevich <apozlevich@gmail.com>
+
+    description:
+      - Installs C(node_exporter) on any modern Linux with C(systemd).
+
+      - Caches installer on controller node, so this role is suitable for
+        air-gapped environments.
+
+      - C(remove) entrypoint is provided for cleanup.
+
+    seealso:
+      - name: Original role
+        description: Jeff Geerling's inspiration role
+        link: https://github.com/geerlingguy/ansible-role-node_exporter
+
+      - name: Exporter docs
+        description: Official C(node_exporter) documentation
+        link: https://github.com/prometheus/node_exporter
 
     options:
       node_exporter_version:
         type: str
         default: latest
-        description: Desired `node_exporter` numeric version or 'latest'.
+        description: >
+          Desired C(node_exporter) version string or C(latest).
 
       node_exporter_os:
         type: str
         default: linux
         choices: [linux]
-        description: >-
+        description: >
           Used to determine archive name to download and defaults to
-          `ansible_system`.
+          C(ansible_facts['system']).
 
       node_exporter_arch:
         type: str
         default: amd64
-        choices: ["386", arm64, amd64]
-        description: >-
+        choices: [386, arm64, amd64]
+        description: >
           Used to determine archive name to download and derived from
-          `ansible_architecture`.
+          C(ansible_facts['architecture']).
 
       node_exporter_group:
         type: str
         default: prometheus
-        description: Name of `node_exporter` user group.
+        description: >
+          Name of C(node_exporter) user group.
 
       node_exporter_group_manage:
         type: bool
         default: true
-        description: >-
-          If set to truthy value, the `node_exporter` user's group will be managed
-          by this role.
+        description: >
+          If set to truthy value, the C(node_exporter) user's group will be
+          managed by this role.
 
       node_exporter_user:
         type: str
         default: node_exporter
-        description: Name of `node_exporter` user.
+        description: >
+          Name of C(node_exporter) user.
 
       node_exporter_user_manage:
         type: bool
         default: true
-        description: >-
-          If set to truthy value, the `node_exporter` user will be managed by this
-          role.
+        description: >
+          If set to truthy value, the C(node_exporter) user will be managed by
+          this role.
 
       node_exporter_install_path:
         type: path
         default: /usr/local/bin
-        description: Place to install `node_exporter` binary file into.
+        description: >
+          Place to install C(node_exporter) binary file into.
+
+      node_exporter_cache_dir:
+        type: path
+        default: /tmp/ansible-node_exporter
+        description: >
+          Controller-side cache directory for downloaded archives.
 
       node_exporter_textfile_dir:
         type: path
         default: /var/lib/node_exporter/textfile_collector
-        description: Place to collect text metrics from.
+        description: >
+          Place to collect text metrics from.
 
       node_exporter_additional_opts:
         type: list
         elements: str
         default: []
-        description: List of additional `node_exporter` arguments.
+        description: >
+          List of additional C(node_exporter) CLI arguments.
 
       node_exporter_listen:
         type: str
         default: "9100"
-        description: >-
-          Listen address in SystemD flavour, either only port number or
-          `<host>:<port>` (empty host name like `:9100` is not allowed).
+        description: >
+          Listen address in systemd flavour, either only port number or
+          C(<host>:<port>) (empty host name like C(:9100) is not allowed).
 
   remove:
     short_description: Removes node_exporter
@@ -84,33 +113,37 @@ argument_specs:
       node_exporter_group:
         type: str
         default: prometheus
-        description: Name of `node_exporter` user group.
+        description: >
+          Name of C(node_exporter) user group.
 
       node_exporter_group_manage:
         type: bool
         default: true
-        description: >-
-          If set to truthy value, the `node_exporter` user's group will be
+        description: >
+          If set to truthy value, the C(node_exporter) user's group will be
           deleted by this role if not remains primary for any other user.
 
       node_exporter_user:
         type: str
         default: node_exporter
-        description: Name of `node_exporter` user.
+        description: >
+          Name of C(node_exporter) user.
 
       node_exporter_user_manage:
         type: bool
         default: true
-        description: >-
-          If set to truthy value, the `node_exporter` user will be deleted by
+        description: >
+          If set to truthy value, the C(node_exporter) user will be deleted by
           this role.
 
       node_exporter_install_path:
         type: path
         default: /usr/local/bin
-        description: Place to remove `node_exporter` binary file from.
+        description: >
+          Place to remove C(node_exporter) binary file from.
 
       node_exporter_textfile_dir:
         type: path
         default: /var/lib/node_exporter/textfile_collector
-        description: Directory with text metrics to remove.
+        description: >
+          Directory with text metrics to remove.

@@ -1,0 +1,21 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/ansible/ansible-lint/main/src/ansiblelint/schemas/tasks.json
+---
+- name: Cache archive on controller
+  delegate_to: localhost
+  check_mode: false
+  block:
+    - name: Get release checksums
+      register: github_release_sums
+      until: github_release_sums.status == 200
+      retries: 5
+
+      ansible.builtin.uri:
+        url: https://github.com/prometheus/node_exporter/releases/download/v{{ _version }}/sha256sums.txt
+        return_content: true
+
+    - name: Cache archive on controller node
+      ansible.builtin.get_url:
+        url: https://github.com/prometheus/node_exporter/releases/download/v{{ _version }}/{{ _archive_name }}
+        dest: "{{ node_exporter_cache_dir }}/{{ _archive_name }}"
+        checksum: "sha256:{{ github_release_sums.content | split('\n') | select('search', '[0-9a-f]{64}\\s{2}node_exporter-[0-9.]+\\.' + _os + '-' + _arch + '\\.tar\\.gz') | first | split | first }}" # noqa: yaml[line-length]
+        mode: "0644"

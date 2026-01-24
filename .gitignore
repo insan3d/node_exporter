@@ -2,3 +2,4 @@
 .venv
 files/node_exporter*.tar.gz
 **/__pycache__
+requirements.txt

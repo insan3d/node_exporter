@@ -1,20 +1,24 @@
-.PHONY: venv test converge verify clean
+.PHONY: venv .venv test clean clean-molecule
 
-venv:
-	uv venv --seed .venv
-	uv pip install -r requirements-dev.txt
+venv: .venv
 
-lint:
-	.venv/bin/ansible-lint
+requirements.txt:
+	uv pip compile --quiet --output-file requirements.txt --no-header requirements.in
 
-test:
-	.venv/bin/molecule test
+.venv: requirements.txt
+	uv venv
+	uv pip install -r requirements.txt
 
-converge:
-	.venv/bin/molecule converge
+venv: .venv
 
-verify:
-	.venv/bin/molecule verify
+test: .venv
+	uv run molecule test -s default
+	uv run molecule test -s versioned
+
+clean-molecule: .venv
+	uv run molecule destroy -s default
+	uv run molecule destroy -s versioned
 
 clean:
-	.venv/bin/molecule destroy
+	rm -rf .venv
+	find . -type d -name '__pycache__' -prune -exec rm -rf {} +

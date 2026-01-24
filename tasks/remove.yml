@@ -2,26 +2,18 @@
 ---
 - name: Ensure units are stopped
   failed_when: false
-
+  loop: [service, socket]
   ansible.builtin.systemd_service:
     name: node_exporter.{{ item }}
     state: stopped
     enabled: false
 
-  with_items:
-    - service
-    - socket
-
 - name: Ensure unit files are absent
-  notify: Reload SystemD configuration
-
+  notify: Reload systemd configuration
+  loop: [service, socket]
   ansible.builtin.file:
     path: /etc/systemd/system/node_exporter.{{ item }}
     state: absent
-
-  with_items:
-    - service
-    - socket
 
 - name: Ensure binary file is absent
   ansible.builtin.file:

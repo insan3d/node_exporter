@@ -1,13 +1,14 @@
 # yaml-language-server: $schema=https://raw.githubusercontent.com/ansible/ansible-lint/main/src/ansiblelint/schemas/vars.json
 ---
 node_exporter_version: latest
-node_exporter_os: "{{ ansible_system | default('Linux') | lower }}"
-node_exporter_arch: "{{ {'i386': '386', 'i686': '386', 'arm64': 'arm64', 'aarch64': 'arm64', 'x86_64': 'amd64'}[ansible_architecture] }}"
+node_exporter_os: "{{ ansible_facts['system'] | default('Linux') | lower }}"
+node_exporter_arch: "{{ {'i386': '386', 'i686': '386', 'arm64': 'arm64', 'aarch64': 'arm64', 'x86_64': 'amd64'}.get(ansible_facts['architecture'], 'unsupported') }}"
 node_exporter_group: prometheus
 node_exporter_group_manage: true
 node_exporter_user: node_exporter
 node_exporter_user_manage: true
 node_exporter_install_path: /usr/local/bin
+node_exporter_cache_dir: /tmp/ansible-node_exporter
 node_exporter_textfile_dir: /var/lib/node_exporter/textfile_collector
 node_exporter_additional_opts: []
 node_exporter_listen: "9100"
